@@ -42,7 +42,7 @@
 #mx-mail-root .mx-message-col{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 #mx-mail-root .mx-detail-pane{position:absolute;z-index:11;top:8px;left:388px;right:76px;bottom:12px;width:auto;min-height:0;overflow:auto;background:#fff;border:0;border-radius:18px;box-shadow:none;padding:0 24px 32px;color:#202124;}
 #mx-mail-root .mx-detail-pane:not(.hidden){display:block!important;visibility:visible!important;pointer-events:auto!important;}
-#mx-mail-root .mx-detail-toolbar{height:56px;min-height:56px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:0 -8px 4px;padding:0 8px;background:#fff;border-bottom:1px solid #f1f3f4;}
+#mx-mail-root .mx-detail-toolbar{height:56px;min-height:56px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:0 -8px 4px;padding:0 8px;background:#fff;border-bottom:1px solid #f1f3f4;overflow-anchor:none;}
 #mx-mail-root .mx-toolbar-spacer{flex:1;}
 #mx-mail-root .mx-detail-toolbar .mx-plain-btn{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;color:#5f6368;font-size:20px;text-decoration:none;}
 #mx-mail-root .mx-detail-toolbar .mx-plain-btn:hover{background:#f1f3f4;}
@@ -89,6 +89,9 @@
 #mx-mail-root .mx-quoted-text{margin:10px 0 0 37px;color:#202124;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;}
 #mx-mail-root .mx-quoted-media{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0 37px;}
 #mx-mail-root .mx-quoted-media img,#mx-mail-root .mx-quoted-media video{max-width:min(100%,480px);max-height:320px;border-radius:8px;object-fit:contain;background:#111;}
+/* 윗글이 있을 때만: 선택 글을 맨 위로 올릴 높이를 확보하고, scroll anchoring이 툴바에 가린 윗글을 기준으로 잡지 않게 한다. */
+#mx-mail-root .mx-detail-pane:has(.mx-focal.has-ancestors){scroll-padding-top:56px;}
+#mx-mail-root .mx-focal.has-ancestors{display:flow-root;min-height:calc(100% - 56px);border-top:1px solid #dadce0;}
 #mx-mail-root .mx-reply-thread{width:100%;margin:24px 0 0;}
 #mx-mail-root .mx-reply-thread-rule{display:block;width:100%;height:1px;background:#dadce0;margin:0 0 8px;}
 #mx-mail-root .mx-reply-empty{margin:6px 0 10px 56px;padding:8px 10px;color:#5f6368;font-size:13px;}
@@ -291,6 +294,7 @@
 #mx-mail-root.mx-dark .mx-detail-title,#mx-mail-root.mx-dark .mx-detail-sender .mx-author-line strong,#mx-mail-root.mx-dark .mx-reply-meta strong,#mx-mail-root.mx-dark .mx-reply-text,#mx-mail-root.mx-dark .mx-quoted-meta strong,#mx-mail-root.mx-dark .mx-quoted-text{color:#f1f3f4!important;}
 #mx-mail-root.mx-dark .mx-detail-sender .mx-muted,#mx-mail-root.mx-dark .mx-reply-meta,#mx-mail-root.mx-dark .mx-reply-meta span,#mx-mail-root.mx-dark .mx-reply-meta time,#mx-mail-root.mx-dark .mx-quoted-head,#mx-mail-root.mx-dark .mx-quoted-meta span,#mx-mail-root.mx-dark .mx-quoted-head time{color:#c4ccda!important;}
 #mx-mail-root.mx-dark .mx-reply-item:hover{background:#35363a;}
+#mx-mail-root.mx-dark .mx-focal.has-ancestors{border-top-color:#5f6368;}
 #mx-mail-root.mx-dark .mx-checkbox{border-color:#9aa0a6;}
 #mx-mail-root.mx-dark .mx-header-actions #mx-theme-toggle{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#bdc1c6;font-size:20px;cursor:pointer;}
 #mx-mail-root.mx-dark .mx-header-actions #mx-theme-toggle:hover{background:#35363a;}
