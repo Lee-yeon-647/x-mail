@@ -12,6 +12,9 @@
   const postStore = new Map();
   const apiPostById = new Map();
   const detailLoaded = new Set();
+  const REACTION_KEYS = ['liked','bookmarked','reposted'];
+  // X 원본에서 확인을 기다리는 반응. 카드 객체는 렌더마다 새로 만들어지므로 '상태ID:키'로 보관한다.
+  const inFlightReactions = new Map();
   // v0.9.2: timeline별 저장소 완전 분리. 키: 'forYou' | 'following' | 'list:<id>' | 'page:<path>'
   const timelineStore = {
     forYou: new Map(),
@@ -56,7 +59,7 @@
     try {
       const store = storeFor(key);
       JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || "[]").forEach(p => {
-        if (p && p.id && (p.text || (p.media || []).length) && !store.has(p.id)) { p.media = p.media || []; p.stale = true; store.set(p.id, p); }
+        if (p && p.id && (p.text || (p.media || []).length) && !store.has(p.id)) { p.media = p.media || []; p.stale = true; store.set(p.id, p); const record = apiPostById.get(statusIdOf(p)); if (record) fillReactionState(p, record); }
       });
     } catch (e) {}
   }
@@ -157,7 +160,8 @@
   function apiRecordToPost(record){
     const handle=record.handle||'';
     const url=`${location.origin}/${handle.replace(/^@/,'')||'i'}/status/${record.id}`;
-    return {id:url,url,author:record.author||'알 수 없는 사용자',handle,text:record.text||'',time:record.time||'',formattedTime:formatTime(record.time),privateAccount:!!record.protectedAccount,media:record.media||[],quote:null,avatar:record.avatar||'',source:null,replyToHandle:record.replyToHandle?`@${record.replyToHandle.replace(/^@/,'')}`:'',replyToId:record.replyToId||'',conversationId:record.conversationId||'',isReply:!!record.replyToId,liked:null,bookmarked:null,reposted:null,repostText:''};
+    const state=key=>inFlightReactions.get(`${record.id}:${key}`)??record[key]??null;
+    return {id:url,url,author:record.author||'알 수 없는 사용자',handle,text:record.text||'',time:record.time||'',formattedTime:formatTime(record.time),privateAccount:!!record.protectedAccount,media:record.media||[],quote:null,avatar:record.avatar||'',source:null,replyToHandle:record.replyToHandle?`@${record.replyToHandle.replace(/^@/,'')}`:'',replyToId:record.replyToId||'',conversationId:record.conversationId||'',isReply:!!record.replyToId,liked:state('liked'),bookmarked:state('bookmarked'),reposted:state('reposted'),repostText:''};
   }
   function apiRepliesFor(parentId,parentPost){
     parentId=String(parentId||'');if(!parentId)return [];
@@ -202,6 +206,8 @@
     let changed=detailArrived;
     for(const record of event.data.records){
       if(!record||!/^\d{1,30}$/.test(String(record.id||'')))continue;
+      const previous=apiPostById.get(String(record.id));
+      for(const key of REACTION_KEYS)record[key]=record[key]??previous?.[key]??null;
       apiPostById.set(String(record.id),record);changed=true;
       for(const [key,store] of [['posts',postStore],['forYou',timelineStore.forYou],['following',timelineStore.following],...Object.entries(timelineStore.lists).map(([name,value])=>[name,value])]){
         for(const post of store.values())if(statusIdOf(post)===String(record.id)){
@@ -215,6 +221,7 @@
           // the rendered tweet exposes the protected-account marker. Keep
           // either positive signal instead of letting false override true.
           post.privateAccount=!!post.privateAccount||!!record.protectedAccount;
+          fillReactionState(post,record);
           post.conversationId=record.conversationId||post.conversationId||'';
           if(record.replyToId){post.replyToId=String(record.replyToId);post.replyToHandle=record.replyToHandle?`@${record.replyToHandle.replace(/^@/,'')}`:(post.replyToHandle||'');post.isReply=true;markReplyInList(post.id,post,record.conversationId||record.replyToId);}
           const row=$$('.mx-row[data-post-id]',listPane||root).find(item=>item.dataset.postId===post.id);
@@ -227,6 +234,7 @@
         if(record.handle)activePost.handle=record.handle;
         if(record.avatar)activePost.avatar=record.avatar;
         if(record.replyToId)activePost.replyToId=String(record.replyToId);
+        fillReactionState(activePost,record);
       }
     }
     if(changed&&root&&!root.classList.contains('mx-hidden'))setTimeout(()=>{
@@ -392,7 +400,7 @@
       if(quotedText||quoteMedia.length||quoteUrl){quote={text:quotedText,author:quoteAuthor.display,handle:quoteAuthor.handle,url:quoteUrl,time:quoteTime,formattedTime:formatTime(quoteTime),avatar:quoteAvatar?.src||'',media:quoteMedia};if(quoteBox)Object.defineProperty(quote,'source',{value:quoteBox,enumerable:false});}
     }
     const likeActive=findNativeAction(article,'like',true),likeInactive=findNativeAction(article,'like',false),bookmarkActive=findNativeAction(article,'bookmark',true),bookmarkInactive=findNativeAction(article,'bookmark',false),repostActive=findNativeAction(article,'repost',true),repostInactive=findNativeAction(article,'repost',false);
-    return {id:url,author:networkRecord?.author&&networkRecord.author!=='알 수 없는 사용자'?networkRecord.author:a.display,handle:networkRecord?.handle||a.handle,text,url,time:networkRecord?.time||timestamp(article),formattedTime:formatTime(networkRecord?.time||timestamp(article)),privateAccount:!!networkRecord?.protectedAccount||protectedAccount(article,a.box),media:networkRecord?.media?.length?networkRecord.media:media,quote,avatar:networkRecord?.avatar||avatar?.src||'',source:article,replyToHandle,replyToId:networkRecord?.replyToId||'',conversationId:networkRecord?.conversationId||'',isReply:!!networkRecord?.replyToId,liked:likeActive?true:likeInactive?false:null,bookmarked:bookmarkActive?true:bookmarkInactive?false:null,reposted:repostActive?true:repostInactive?false:null,repostText,likeButton:unlike||like,bookmarkButton:unbookmark||bookmark};
+    return {id:url,author:networkRecord?.author&&networkRecord.author!=='알 수 없는 사용자'?networkRecord.author:a.display,handle:networkRecord?.handle||a.handle,text,url,time:networkRecord?.time||timestamp(article),formattedTime:formatTime(networkRecord?.time||timestamp(article)),privateAccount:!!networkRecord?.protectedAccount||protectedAccount(article,a.box),media:networkRecord?.media?.length?networkRecord.media:media,quote,avatar:networkRecord?.avatar||avatar?.src||'',source:article,replyToHandle,replyToId:networkRecord?.replyToId||'',conversationId:networkRecord?.conversationId||'',isReply:!!networkRecord?.replyToId,liked:likeActive?true:likeInactive?false:networkRecord?.liked??null,bookmarked:bookmarkActive?true:bookmarkInactive?false:networkRecord?.bookmarked??null,reposted:repostActive?true:repostInactive?false:networkRecord?.reposted??null,repostText,likeButton:unlike||like,bookmarkButton:unbookmark||bookmark};
   }
   function normalizePostText(value){
     const text=(value||'').trim();
@@ -412,9 +420,9 @@
   function ancestorPostFrom(record){
     const ancestor=apiRecordToPost(record),cached=fillFromCachedPost(ancestor);
     if(cached){
-      // postStore 항목은 상태가 null인 API 객체로 덮였을 수 있어 타임라인 저장소 값을 먼저 본다.
+      // 진행 중 값과 API 기록이 우선이고, 둘 다 모를 때만 저장소 사본(타임라인 먼저)에서 채운다.
       const id=statusIdOf(ancestor),timelinePosts=[timelineStore.forYou,timelineStore.following,...Object.values(timelineStore.lists)].flatMap(store=>[...store.values()].filter(item=>statusIdOf(item)===id));
-      for(const key of ['liked','bookmarked','reposted'])ancestor[key]=[...timelinePosts,cached].find(item=>item[key]!=null)?.[key]??null;
+      for(const key of ['liked','bookmarked','reposted'])ancestor[key]=ancestor[key]??[...timelinePosts,cached].find(item=>item[key]!=null)?.[key]??null;
       ancestor.privateAccount=ancestor.privateAccount||!!cached.privateAccount;
       ancestor.quote=cached.quote||ancestor.quote;
       ancestor.repostText=cached.repostText||ancestor.repostText;
@@ -963,18 +971,54 @@
     control.style.setProperty('color',active?color:'');control.style.removeProperty('background-color');
     const path=$('svg path',control);if(path){path.style.setProperty('fill',active&&type!=='repost'?color:'none');path.style.setProperty('stroke',active?color:'');}
   }
+  // 활성 버튼을 먼저 본다. 활성 버튼의 라벨(Liked 등)이 비활성 라벨 검색에도 걸릴 수 있다.
+  function nativeState(source,type){
+    if(findNativeAction(source,type,true))return true;
+    return findNativeAction(source,type,false)?false:null;
+  }
+  // URL 없는 인용글의 대체 ID(부모ID#quoted)는 부모 ID로 읽히므로 상태를 공유하지 않는다.
+  function reactionStatusId(post){return String(post.id||'').endsWith('#quoted')?'':statusIdOf(post);}
+  function reactionFlightKey(post,key){return `${reactionStatusId(post)||post.id}:${key}`;}
+  function fillReactionState(post,record){
+    if(!reactionStatusId(post))return;
+    let filled=false;
+    for(const key of REACTION_KEYS){
+      if(post[key]!=null||record[key]==null||inFlightReactions.has(reactionFlightKey(post,key))||Object.prototype.hasOwnProperty.call(post.actionPending||{},key))continue;
+      post[key]=record[key];filled=true;
+    }
+    if(filled)updateActionIcons(post);
+  }
+  // X 원본에서 확인된 값을 같은 게시물의 모든 사본과 API 기록에 반영한다.
+  function commitReaction(post,key,value){
+    const id=reactionStatusId(post),record=apiPostById.get(id);
+    if(record)record[key]=value;
+    const isCopy=target=>target===post||(!!id&&!!target&&reactionStatusId(target)===id);
+    const apply=target=>{target[key]=value;if(target.actionPending)delete target.actionPending[key];updateActionIcons(target);};
+    apply(post);
+    for(const target of [activePost,...detailHistory,...postStore.values()])if(isCopy(target))apply(target);
+    for(const [cacheKey,store] of [['forYou',timelineStore.forYou],['following',timelineStore.following],...Object.entries(timelineStore.lists)]){
+      const copies=[...store.values()].filter(isCopy);
+      copies.forEach(apply);
+      if(copies.length&&isPersisted(cacheKey))saveTimelineCache(cacheKey);
+    }
+  }
   function toggleAction(post,type,requestedState){
-    const key=type==='like'?'liked':'bookmarked',source=resolvePostSource(post),nativeActive=source?findNativeAction(source,type,true):null;
-    const wasActive=Object.prototype.hasOwnProperty.call(post.actionPending||{},key)?!!post.actionPending[key]:post[key]!=null?!!post[key]:!!nativeActive;
-    post[key]=typeof requestedState==='boolean'?requestedState:!wasActive;post.actionPending={...(post.actionPending||{}),[key]:post[key]};updateActionIcons(post);
-    // Click the action currently present in X's DOM; it then toggles to the opposite state.
-    const btn=source?findNativeAction(source,type,wasActive):null;
+    const key=type==='like'?'liked':'bookmarked',flightKey=reactionFlightKey(post,key);
+    if(inFlightReactions.has(flightKey)){post[key]=inFlightReactions.get(flightKey);updateActionIcons(post);return;}
+    const source=resolvePostSource(post),current=nativeState(source,type);
+    const wasActive=Object.prototype.hasOwnProperty.call(post.actionPending||{},key)?!!post.actionPending[key]:post[key]!=null?!!post[key]:current===true;
+    const desired=typeof requestedState==='boolean'?requestedState:!wasActive;
+    if(current===desired){commitReaction(post,key,desired);statusLine.textContent=type==='like'?'X의 좋아요 상태에 맞춰 표시를 바로잡았습니다.':'X의 북마크 상태에 맞춰 표시를 바로잡았습니다.';return;}
+    post[key]=desired;post.actionPending={...(post.actionPending||{}),[key]:desired};updateActionIcons(post);
+    // 원하는 상태의 반대 버튼을 눌러야 원하는 상태가 된다.
+    const btn=source?findNativeAction(source,type,!desired):null;
     if(!btn){statusLine.textContent=`${type==='like'?'좋아요':'북마크'} 표시를 바꿨습니다. X 원본 반응 버튼을 찾지 못해 서버 반영은 확인하지 못했습니다.`;const cacheKey=detectTimeline();if(isPersisted(cacheKey))saveTimelineCache(cacheKey);return;}
+    inFlightReactions.set(flightKey,desired);
     btn.click();
     statusLine.textContent=type==='like'?'좋아요 상태를 X에 반영하는 중…':type==='bookmark'?'북마크 상태를 X에 반영하는 중…':'재게시 상태를 X에 반영하는 중…';
-    const changed=!!post[key];
-    waitFor(()=>{const live=resolvePostSource(post);if(!live)return null;const active=findNativeAction(live,type,true),inactive=findNativeAction(live,type,false);return changed?!!active:!!inactive;},5000,120).then(confirmed=>{
-      if(confirmed){post[key]=changed;delete post.actionPending[key];const cacheKey=detectTimeline();if(isPersisted(cacheKey))saveTimelineCache(cacheKey);statusLine.textContent=type==='like'?'좋아요를 반영했습니다.':'북마크를 반영했습니다.';}
+    waitFor(()=>nativeState(resolvePostSource(post),type)===desired,5000,120).then(confirmed=>{
+      inFlightReactions.delete(flightKey);
+      if(confirmed){commitReaction(post,key,desired);statusLine.textContent=type==='like'?'좋아요를 반영했습니다.':'북마크를 반영했습니다.';}
       else statusLine.textContent=type==='like'?'좋아요 표시를 유지했습니다. X 반응 상태 확인이 지연되고 있습니다.':'북마크 표시를 유지했습니다. X 반응 상태 확인이 지연되고 있습니다.';
       updateActionIcons(post);
     });
@@ -986,16 +1030,25 @@
     if(repost){setIconVisual(repost,'repost',!!post.reposted);repost.title=post.reposted?'재게시 취소':'재게시';}
   }
   async function toggleRepost(post,requestedState){
-    const source=resolvePostSource(post),wasReposted=Object.prototype.hasOwnProperty.call(post.actionPending||{},'reposted')?!!post.actionPending.reposted:post.reposted!=null?!!post.reposted:!!(source&&findNativeAction(source,'repost',true));
-    post.reposted=typeof requestedState==='boolean'?requestedState:!wasReposted;post.actionPending={...(post.actionPending||{}),reposted:post.reposted};updateActionIcons(post);
-    const button=source?findNativeAction(source,'repost',wasReposted):null;
+    const flightKey=reactionFlightKey(post,'reposted');
+    if(inFlightReactions.has(flightKey)){post.reposted=inFlightReactions.get(flightKey);updateActionIcons(post);return;}
+    const source=resolvePostSource(post),current=nativeState(source,'repost');
+    const wasReposted=Object.prototype.hasOwnProperty.call(post.actionPending||{},'reposted')?!!post.actionPending.reposted:post.reposted!=null?!!post.reposted:current===true;
+    const desired=typeof requestedState==='boolean'?requestedState:!wasReposted;
+    if(current===desired){commitReaction(post,'reposted',desired);statusLine.textContent='X의 재게시 상태에 맞춰 표시를 바로잡았습니다.';return;}
+    post.reposted=desired;post.actionPending={...(post.actionPending||{}),reposted:desired};updateActionIcons(post);
+    const button=source?findNativeAction(source,'repost',!desired):null;
     if(!button){statusLine.textContent='재게시 표시를 바꿨습니다. X 원본 반응 버튼을 찾지 못해 서버 반영은 확인하지 못했습니다.';const cacheKey=detectTimeline();if(isPersisted(cacheKey))saveTimelineCache(cacheKey);return;}
-    button.click();
-    const confirmPattern=wasReposted?/undo\s*(repost|retweet)|재게시\s*취소|리포스트\s*취소/i:/^(repost|retweet|재게시(?:하기)?|리포스트(?:하기)?)$/i;
-    const confirm=await waitFor(()=>$$('[data-testid="retweetConfirm"], [data-testid="unretweetConfirm"], [role="menuitem"], [role="menu"] button').find(el=>!el.closest('#'+ROOT_ID)&&confirmPattern.test(txt(el).trim())),1800,80);
-    if(confirm)confirm.click();
-    const desired=post.reposted,confirmed=await waitFor(()=>{const live=resolvePostSource(post);if(!live)return null;const active=findNativeAction(live,'repost',true),inactive=findNativeAction(live,'repost',false);return desired?!!active:!!inactive;},5000,120);
-    if(confirmed){post.reposted=desired;delete post.actionPending.reposted;const key=detectTimeline();if(isPersisted(key))saveTimelineCache(key);statusLine.textContent=desired?'재게시했습니다.':'재게시를 취소했습니다.';}
+    inFlightReactions.set(flightKey,desired);
+    let confirmed=null;
+    try{
+      button.click();
+      const confirmPattern=desired?/^(repost|retweet|재게시(?:하기)?|리포스트(?:하기)?)$/i:/undo\s*(repost|retweet)|재게시\s*취소|리포스트\s*취소/i;
+      const confirm=await waitFor(()=>$$('[data-testid="retweetConfirm"], [data-testid="unretweetConfirm"], [role="menuitem"], [role="menu"] button').find(el=>!el.closest('#'+ROOT_ID)&&confirmPattern.test(txt(el).trim())),1800,80);
+      if(confirm)confirm.click();
+      confirmed=await waitFor(()=>nativeState(resolvePostSource(post),'repost')===desired,5000,120);
+    }finally{inFlightReactions.delete(flightKey);}
+    if(confirmed){commitReaction(post,'reposted',desired);statusLine.textContent=desired?'재게시했습니다.':'재게시를 취소했습니다.';}
     else statusLine.textContent='재게시 표시를 유지했습니다. X 반응 상태 확인이 지연되고 있습니다.';
     updateActionIcons(post);
   }
@@ -1017,8 +1070,10 @@
   function quotedPostFrom(post){
     const q=post?.quote;if(!q)return null;
     const statusId=q.url?.match(/\/status\/(\d+)/)?.[1];
-    const source=q.source?.isConnected?q.source:(statusId?$$('article').filter(article=>!article.closest('#'+ROOT_ID)&&$$('a[href*="/status/"]',article).some(a=>(a.getAttribute('href')||'').match(/\/status\/(\d+)/)?.[1]===statusId)).sort((a,b)=>a.querySelectorAll('article').length-b.querySelectorAll('article').length)[0]:null);
-    return {id:q.url||`${post.id}#quoted`,url:q.url||'',author:q.author||'알 수 없는 사용자',handle:q.handle||'',text:q.text||'',time:q.time||'',formattedTime:q.formattedTime||formatTime(q.time),privateAccount:false,media:q.media||[],quote:null,avatar:q.avatar||'',liked:source?(!!findNativeAction(source,'like',true)):null,bookmarked:source?(!!findNativeAction(source,'bookmark',true)):null,reposted:source?(!!findNativeAction(source,'repost',true)):null,repostText:'',source:source||null};
+    const source=q.source?.isConnected?q.source:(statusId?$$('article').filter(article=>!article.closest('#'+ROOT_ID)&&postUrl(article).match(/\/status\/(\d+)/)?.[1]===statusId).sort((a,b)=>a.querySelectorAll('article').length-b.querySelectorAll('article').length)[0]:null);
+    // 인용 카드에는 반응 버튼이 없을 수 있다. 모르는 상태는 false가 아니라 null로 둔다.
+    const record=statusId?apiPostById.get(statusId):null,state=(type,key)=>(statusId?inFlightReactions.get(`${statusId}:${key}`):null)??nativeState(source,type)??record?.[key]??null;
+    return {id:q.url||`${post.id}#quoted`,url:q.url||'',author:q.author||'알 수 없는 사용자',handle:q.handle||'',text:q.text||'',time:q.time||'',formattedTime:q.formattedTime||formatTime(q.time),privateAccount:false,media:q.media||[],quote:null,avatar:q.avatar||'',liked:state('like','liked'),bookmarked:state('bookmark','bookmarked'),reposted:state('repost','reposted'),repostText:'',source:source||null};
   }
   function openQuotedDetail(parent){
     const quoted=quotedPostFrom(parent);
