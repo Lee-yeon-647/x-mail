@@ -18,6 +18,7 @@
   };
   const idOf=value=>String(value??'');
   const isId=value=>/^\d{1,30}$/.test(String(value||''));
+  const flagOf=value=>typeof value==='boolean'?value:null;
 
   // X has moved user fields between result.legacy.* (old) and result.core.* /
   // result.avatar.* / result.privacy.* (new), and sometimes wraps the user in
@@ -74,6 +75,10 @@
       avatar:user.avatar,
       time:legacy.created_at||'',
       protectedAccount:user.protectedAccount,
+      // Viewer's own reaction state; null when this payload does not carry it.
+      liked:flagOf(legacy.favorited),
+      bookmarked:flagOf(legacy.bookmarked),
+      reposted:flagOf(legacy.retweeted),
       // embedded: seen only inside a quote/repost card so far.
       // viaDetail: delivered as a standalone item of a TweetDetail response.
       embedded:!!embedded,
@@ -92,6 +97,10 @@
       conversationId:record.conversationId||old.conversationId,
       quotedId:record.quotedId||old.quotedId,
       time:record.time||old.time,
+      // ??, not ||: false is a real value and must replace true.
+      liked:record.liked??old.liked,
+      bookmarked:record.bookmarked??old.bookmarked,
+      reposted:record.reposted??old.reposted,
       text:record.text.length>=old.text.length?record.text:old.text,
       media:record.media.length?record.media:old.media,
       protectedAccount:!!old.protectedAccount||!!record.protectedAccount,
