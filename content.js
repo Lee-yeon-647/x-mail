@@ -676,7 +676,7 @@
       navItem('id="mx-label-manage" title="라벨 관리"','settings','라벨 관리'),
       navItem('id="mx-label-new" title="새 라벨 만들기"','plus','새 라벨 만들기')
     ].join('');
-    root.innerHTML=`<header class="mx-topbar"><button type="button" class="mx-icon-btn" id="mx-menu" aria-label="메뉴">${icons.menu}</button><button type="button" class="mx-brand" id="mx-home" title="추천 타임라인" aria-label="Gmail 홈(추천 타임라인)"><span class="mx-brand-mark">M</span><span class="mx-brand-name">Gmail</span></button><form id="mx-search-form" class="mx-search"><button type="submit" class="mx-search-submit" aria-label="검색">${icons.search}</button><input id="mx-search-input" type="search" placeholder="메일 검색" aria-label="X 검색">${mock('검색 옵션 표시',icons.tune,'mx-search-options')}</form><div class="mx-header-actions"><button type="button" class="mx-icon-btn" id="mx-theme-toggle"></button>${mock('도움말',icons.help,'mx-icon-btn mx-help')}${mock('설정',icons.settings,'mx-icon-btn mx-settings')}${mock('Gemini',icons.gemini,'mx-icon-btn mx-gemini-btn')}${mock('업그레이드','업그레이드','mx-upgrade')}${mock('Google 앱',icons.apps,'mx-icon-btn mx-apps')}</div><button type="button" id="mx-refresh" hidden></button><button type="button" class="mx-account" id="mx-account" title="내 X 계정"><img id="mx-account-avatar" alt="내 X 프로필" src=""><span id="mx-account-fallback">X</span></button></header><div class="mx-body"><aside class="mx-app-rail">${mock('Mail',`${icons.inbox}<small>Mail</small>`,'mx-rail-item selected')}${mock('Chat',`${icons.people}<small>Chat</small>`,'mx-rail-item')}${mock('Meet',`${icons.calendar}<small>Meet</small>`,'mx-rail-item')}</aside><aside class="mx-sidebar"><button type="button" class="mx-compose" id="mx-compose" aria-label="편지쓰기">${icons.edit}<span>편지쓰기</span></button><nav>${navItem('data-view="foryou"','inbox','받은편지함')}${navItem('data-view="following"','star','별표편지함')}${navItem('data-go="/i/bookmarks"','clock','다시 알림 항목')}${navItem('data-go="@sent"','send','보낸편지함')}${navItem('data-view="drafts"','file','임시보관함','<b class="mx-nav-count" id="mx-draft-count"></b>')}${navItem('data-go="@likes"','bag','구매')}${navItem('id="mx-more" aria-expanded="false" title="더보기" aria-label="더보기"','chevron','더보기')}</nav><div id="mx-more-items" class="hidden"><nav>${moreItems}</nav><nav id="mx-pinned" aria-label="고정 리스트"></nav></div><div class="mx-nav-heading"><span>라벨</span><button type="button" id="mx-label-sync" title="라벨 새로고침" aria-label="라벨 새로고침">${icons.reload}</button><button type="button" id="mx-add-list" title="새 라벨 만들기" aria-label="새 라벨 만들기">${icons.plus}</button></div><nav id="mx-labels" aria-label="라벨"></nav></aside><main class="mx-main"><div class="mx-list-header"><div class="mx-list-toolbar">${mock('선택',icons.box+icons.caret,'mx-tool-btn mx-select-all')}<button type="button" class="mx-tool-btn" data-action="refresh" title="새로고침" aria-label="새로고침">${icons.reload}</button>${mock('더보기',icons.more,'mx-tool-btn')}<span></span><small class="mx-list-count"></small>${mock('이전',icons.prev,'mx-tool-btn mx-pager-prev')}${mock('다음',icons.next,'mx-tool-btn')}</div><div class="mx-tabs" role="tablist" aria-label="받은편지함 분류">${tab('forYou','inbox','기본')}${tab('following','tag','프로모션')}${mockTab('people','소셜')}${tab('notifications','info','업데이트')}</div><div id="mx-view-note" class="mx-view-note" role="status" hidden></div><h1 id="mx-list-title">받은편지함</h1><p id="mx-status">For You 피드에서 게시글을 불러오는 중</p></div><section id="mx-list-pane" class="mx-list-pane"></section></main><aside id="mx-detail-pane" class="mx-detail-pane hidden" aria-label="게시글 상세"></aside><aside id="mx-profile-pane" class="mx-profile-pane hidden" aria-label="프로필 정보"></aside><aside class="mx-right-rail">${mock('Calendar',icons.calendar)}${mock('Keep',icons.keep)}${mock('Tasks',icons.tasks)}${mock('주소록',icons.contacts)}<i></i>${mock('부가기능 설치',icons.plus)}${mock('측면 패널 숨기기',icons.next,'mx-icon-btn mx-rail-hide')}</aside></div><div id="mx-compose-backdrop" hidden></div><div id="mx-compose-dock"></div><div id="mx-modal" hidden></div><div id="mx-toast" role="status" aria-live="polite" hidden></div>`;
+    root.innerHTML=`<header class="mx-topbar"><button type="button" class="mx-icon-btn" id="mx-menu" aria-label="메뉴">${icons.menu}</button><button type="button" class="mx-brand" id="mx-home" title="추천 타임라인" aria-label="Gmail 홈(추천 타임라인)"><span class="mx-brand-mark">M</span><span class="mx-brand-name">Gmail</span></button><form id="mx-search-form" class="mx-search"><button type="submit" class="mx-search-submit" aria-label="검색">${icons.search}</button><input id="mx-search-input" type="search" placeholder="메일 검색" aria-label="X 검색">${mock('검색 옵션 표시',icons.tune,'mx-search-options')}</form><div class="mx-header-actions"><button type="button" class="mx-icon-btn" id="mx-theme-toggle"></button>${mock('도움말',icons.help,'mx-icon-btn mx-help')}${mock('설정',icons.settings,'mx-icon-btn mx-settings')}${mock('Gemini',icons.gemini,'mx-icon-btn mx-gemini-btn')}${mock('업그레이드','업그레이드','mx-upgrade')}${mock('Google 앱',icons.apps,'mx-icon-btn mx-apps')}</div><button type="button" id="mx-refresh" hidden></button><button type="button" class="mx-account" id="mx-account" title="내 X 계정"><img id="mx-account-avatar" alt="내 X 프로필" src=""><span id="mx-account-fallback">X</span></button></header><div class="mx-body"><aside class="mx-app-rail">${mock('Mail',`${icons.inbox}<small>Mail</small>`,'mx-rail-item selected')}${mock('Chat',`${icons.people}<small>Chat</small>`,'mx-rail-item')}${mock('Meet',`${icons.calendar}<small>Meet</small>`,'mx-rail-item')}</aside><aside class="mx-sidebar"><button type="button" class="mx-compose" id="mx-compose" aria-label="편지쓰기">${icons.edit}<span>편지쓰기</span></button><nav>${navItem('data-view="foryou"','inbox','받은편지함')}${navItem('data-view="following"','star','별표편지함')}${navItem('data-go="/i/bookmarks"','clock','다시 알림 항목')}${navItem('data-go="@sent"','send','보낸편지함')}${navItem('data-view="drafts"','file','임시보관함','<b class="mx-nav-count" id="mx-draft-count"></b>')}${navItem('data-go="@likes"','bag','구매')}${navItem('id="mx-more" aria-expanded="false" title="더보기" aria-label="더보기"','chevron','더보기')}</nav><div id="mx-more-items" class="hidden"><nav>${moreItems}</nav><nav id="mx-labels" aria-label="라벨"></nav></div><div class="mx-nav-heading"><span>라벨</span><button type="button" id="mx-label-sync" title="라벨 새로고침" aria-label="라벨 새로고침">${icons.reload}</button><button type="button" id="mx-add-list" title="새 라벨 만들기" aria-label="새 라벨 만들기">${icons.plus}</button></div><nav id="mx-pinned" aria-label="고정 리스트"></nav></aside><main class="mx-main"><div class="mx-list-header"><div class="mx-list-toolbar">${mock('선택',icons.box+icons.caret,'mx-tool-btn mx-select-all')}<button type="button" class="mx-tool-btn" data-action="refresh" title="새로고침" aria-label="새로고침">${icons.reload}</button>${mock('더보기',icons.more,'mx-tool-btn')}<span></span><small class="mx-list-count"></small>${mock('이전',icons.prev,'mx-tool-btn mx-pager-prev')}${mock('다음',icons.next,'mx-tool-btn')}</div><div class="mx-tabs" role="tablist" aria-label="받은편지함 분류">${tab('forYou','inbox','기본')}${tab('following','tag','프로모션')}${mockTab('people','소셜')}${tab('notifications','info','업데이트')}</div><div id="mx-view-note" class="mx-view-note" role="status" hidden></div><h1 id="mx-list-title">받은편지함</h1><p id="mx-status">For You 피드에서 게시글을 불러오는 중</p></div><section id="mx-list-pane" class="mx-list-pane"></section></main><aside id="mx-detail-pane" class="mx-detail-pane hidden" aria-label="게시글 상세"></aside><aside id="mx-profile-pane" class="mx-profile-pane hidden" aria-label="프로필 정보"></aside><aside class="mx-right-rail">${mock('Calendar',icons.calendar)}${mock('Keep',icons.keep)}${mock('Tasks',icons.tasks)}${mock('주소록',icons.contacts)}<i></i>${mock('부가기능 설치',icons.plus)}${mock('측면 패널 숨기기',icons.next,'mx-icon-btn mx-rail-hide')}</aside></div><div id="mx-compose-backdrop" hidden></div><div id="mx-compose-dock"></div><div id="mx-modal" hidden></div><div id="mx-toast" role="status" aria-live="polite" hidden></div>`;
     document.documentElement.appendChild(root);
     const themeButton=$('#mx-theme-toggle',root);
     const syncThemeButton=()=>{const dark=root.classList.contains('mx-dark');themeButton.innerHTML=icons[dark?'sun':'moon'];themeButton.title=dark?'라이트 모드 켜기':'다크 모드 켜기';themeButton.setAttribute('aria-label',themeButton.title);};
@@ -1704,39 +1704,55 @@
     return button;
   }
   function navNote(text){const note=document.createElement('p');note.className='mx-nav-note';note.textContent=text;return note;}
+  function acceptRowDrop(button,label){
+    button.addEventListener('dragover',event=>{if(!isRowDrag(event))return;event.preventDefault();event.dataTransfer.dropEffect='copy';button.classList.add('mx-drop');});
+    button.addEventListener('dragleave',()=>button.classList.remove('mx-drop'));
+    button.addEventListener('drop',event=>{
+      button.classList.remove('mx-drop');if(!isRowDrag(event))return;
+      event.preventDefault();const handle=draggedHandle;draggedHandle='';addAuthorToLabel(handle,label);
+    });
+  }
   function renderLabels(){
     const host=$('#mx-labels',root);if(!host)return;
     const labels=labelState.labels;
-    if(!labels?.length){host.replaceChildren(navNote(labels?'라벨이 없습니다.':'라벨을 아직 불러오지 않았습니다.'));return;}
-    host.replaceChildren(...labels.map(label=>{
-      const button=listNavItem('list:'+label.id,label.name);
-      button.addEventListener('dragover',event=>{if(!isRowDrag(event))return;event.preventDefault();event.dataTransfer.dropEffect='copy';button.classList.add('mx-drop');});
-      button.addEventListener('dragleave',()=>button.classList.remove('mx-drop'));
-      button.addEventListener('drop',event=>{
-        button.classList.remove('mx-drop');if(!isRowDrag(event))return;
-        event.preventDefault();const handle=draggedHandle;draggedHandle='';addAuthorToLabel(handle,label);
-      });
-      return button;
-    }));
+    if(!labels?.length)host.replaceChildren(navNote(labels?'라벨이 없습니다.':'라벨을 아직 불러오지 않았습니다.'));
+    else host.replaceChildren(...labels.map(label=>{const button=listNavItem('list:'+label.id,label.name);acceptRowDrop(button,label);return button;}));
+    // 고정 리스트의 담기 가능 여부가 라벨 목록에 달려 있다.
+    renderPinned();
   }
   function renderPinned(){
     const host=$('#mx-pinned',root);if(!host)return;
     const pinned=labelState.pinned;
     if(!pinned?.length){host.replaceChildren(navNote(pinned?'표시할 리스트가 없습니다.':'X 홈에서 고정한 리스트를 아직 확인하지 못했습니다.'));return;}
-    host.replaceChildren(...pinned.map(item=>listNavItem(item.id?'list:'+item.id:'pin:'+item.name,item.name)));
+    host.replaceChildren(...pinned.map(item=>{
+      const button=listNavItem(item.id?'list:'+item.id:'pin:'+item.name,item.name);
+      const own=item.id&&labelState.labels?.find(label=>label.id===item.id);
+      if(own)acceptRowDrop(button,own);
+      return button;
+    }));
   }
   // ----- 라벨에 끌어다 놓기: 이 화면의 메일 행에서 시작한 끌기만 받는다 -----
   const ROW_DRAG_TYPE='application/x-mx-row';
-  let draggedHandle='';
+  let draggedHandle='',openedForDrag=false;
   const isRowDrag=event=>!!draggedHandle&&!!event.dataTransfer?.types.includes(ROW_DRAG_TYPE);
+  // 라벨이 '더보기' 안에 있어 끄는 동안만 펼치고, 끝나면 원래 상태로 돌린다.
+  function endRowDrag(){
+    draggedHandle='';window.removeEventListener('mousemove',endReleasedDrag,true);
+    if(openedForDrag){openedForDrag=false;setMoreOpen(false);}
+  }
+  // 끄던 행이 다시 그려져 사라지면 dragend가 오지 않는다. 버튼을 뗀 첫 이동에서 마무리한다.
+  function endReleasedDrag(event){if(!event.buttons)endRowDrag();}
   function makeRowDraggable(row){
     row.draggable=true;
     row.addEventListener('dragstart',event=>{
       const handle=String(row.__gxPost?.handle||'').replace(/^@/,'');
       if(!isHandle(handle)){event.preventDefault();return;}
       draggedHandle=handle;event.dataTransfer.setData(ROW_DRAG_TYPE,row.dataset.postId);event.dataTransfer.effectAllowed='copy';
+      window.addEventListener('mousemove',endReleasedDrag,true);
+      // dragstart 안에서 배치를 바꾸면 Chrome이 끌기를 취소할 수 있어 다음 틱에 펼친다.
+      setTimeout(()=>{if(draggedHandle&&!openedForDrag&&$('#mx-more-items',root).classList.contains('hidden')){openedForDrag=true;setMoreOpen(true);}},0);
     });
-    row.addEventListener('dragend',()=>{draggedHandle='';});
+    row.addEventListener('dragend',endRowDrag);
   }
   // ----- 고정 리스트: X 홈 탭 줄에서 읽는다 -----
   function pinnedTabs(){
@@ -2055,8 +2071,22 @@
       if(!dialog)return '리스트 수정 창을 찾지 못해 삭제하지 않았습니다.';
       const input=$('input[name="name"]',dialog);
       if(!(await waitFor(()=>cleanName(input.value)===label.name,3000,100)))return '리스트 이름이 달라 삭제하지 않았습니다.';
-      const remove=$('[data-testid="deleteList"]',dialog);
-      if(!remove)return '삭제 버튼을 찾지 못해 중단했습니다.';
+      // testid가 없는 X 화면이 있어, 문구가 정확히 삭제인 버튼 하나만 대신 쓴다.
+      const buttons=()=>$$('button,[role="button"]',dialog);
+      const findRemove=()=>{
+        const marked=$('[data-testid="deleteList"]',dialog);
+        if(marked)return marked;
+        const named=buttons().filter(button=>/^(?:리스트 ?삭제(?:하기)?|delete list)$/i.test(textOf(button)));
+        // 버튼 역할이 겹쳐 감싸진 경우는 안쪽 하나로 센다.
+        const inner=named.filter(button=>!named.some(other=>other!==button&&button.contains(other)));
+        return inner.length===1?inner[0]:null;
+      };
+      const remove=await waitFor(findRemove,4000,100);
+      if(!remove){
+        console.warn('[X Mail] 리스트 수정 창의 버튼',buttons().map(button=>textOf(button)));
+        return '삭제 버튼을 찾지 못해 중단했습니다.';
+      }
+      if(!sameAccount()||!dialog.isConnected||!remove.isConnected||cleanName(input.value)!==label.name)return '화면 상태가 달라져 삭제하지 않았습니다.';
       if($('[data-testid="confirmationSheetConfirm"]'))return '다른 확인 창이 열려 있어 삭제하지 않았습니다.';
       remove.click();
       const confirm=await waitFor(()=>$('[data-testid="confirmationSheetConfirm"]'),4000,100);
