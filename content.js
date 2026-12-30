@@ -2564,6 +2564,14 @@
     }
     picker.addEventListener('change',()=>{addAttachments(win,[...picker.files]);picker.value='';});
     $('[data-tool="photo"]',el).onclick=()=>picker.click();
+    el.addEventListener('paste',event=>{
+      // 작성창에 붙여넣은 내용이 X 페이지의 붙여넣기 처리로 넘어가지 않게 한다.
+      event.stopPropagation();
+      if(win.sending||win.deleted)return;
+      // 기본 동작은 막지 않는다. 글이 함께 있는 클립보드는 글도 입력란에 들어가야 한다.
+      const images=[...(event.clipboardData?.files||[])].filter(file=>file.type.startsWith('image/'));
+      if(images.length)addAttachments(win,images);
+    });
     $('[data-tool="emoji"]',el).onclick=()=>{emoji.hidden=!emoji.hidden;};
     $('[data-act="title"]',el).onclick=()=>setMinimized(win,!el.classList.contains('mx-min'));
     $('[data-act="min"]',el).onclick=()=>setMinimized(win,!el.classList.contains('mx-min'));
