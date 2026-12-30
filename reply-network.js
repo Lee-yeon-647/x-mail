@@ -259,6 +259,7 @@
       }
     }
     send(records,meta);
+    if(/^Delete\w*Draft\w*$/i.test(meta.op))window.postMessage({source:'gmail-x-draft-delete-v1',op:meta.op,ok:!!data?.data&&!data.errors},location.origin);
     if(follows.length||meta.op==='Following')window.postMessage({source:'gmail-x-follow-data-v1',op:meta.op||'',users:follows},location.origin);
     const listOp=/^(?:CreateList|DeleteList|ListAddMember|ListsManagementPageTimeline|ListOwnerships|CombinedLists|PinnedTimelines)$/.test(meta.op);
     if(lists.length||listOp)window.postMessage({source:'gmail-x-list-data-v1',op:meta.op||'',ok:!!data?.data&&!data.errors,lists},location.origin);

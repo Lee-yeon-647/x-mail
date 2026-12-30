@@ -665,13 +665,7 @@
     const navItem=(attributes,name,label,extra='')=>`<button type="button" class="mx-nav-item" ${attributes}>${icons[name]}<span>${label}</span>${extra}</button>`;
     const tab=(key,name,label)=>`<button type="button" class="mx-tab" role="tab" data-tab="${key}">${icons[name]}<span>${label}</span></button>`;
     const mockTab=(name,label)=>`<button type="button" class="mx-tab" role="tab" aria-selected="false" aria-disabled="true">${icons[name]}<span>${label}</span></button>`;
-    const mockNav=(name,label)=>navItem(`aria-disabled="true" title="${label}"`,name,label);
     const moreItems=[
-      mockNav('important','중요편지함'),
-      mockNav('scheduled','예약됨'),
-      mockNav('allmail','전체보관함'),
-      mockNav('spam','스팸함'),
-      mockNav('trash','휴지통'),
       navItem('data-view="unfollowers" title="구독 관리"','unsubscribe','구독 관리'),
       navItem('id="mx-label-manage" title="라벨 관리"','settings','라벨 관리'),
       navItem('id="mx-label-new" title="새 라벨 만들기"','plus','새 라벨 만들기')
@@ -762,6 +756,7 @@
     }
     else if(maximized)setMaximized(maximized,false);
     else if(!detailPane.classList.contains('hidden'))closeDetail();
+    else if(notificationBundle&&activeTimeline==='notifications')closeNotificationBundle();
     else if(!profile.classList.contains('hidden'))profile.classList.add('hidden');
     else hideUI();
   }
@@ -1361,7 +1356,7 @@
     const extra=notificationExtraCount(rest);
     const avatarHandles=$$('[data-testid^="UserAvatar-Container-"]',article).map(node=>handleFromHref('/'+node.getAttribute('data-testid').slice('UserAvatar-Container-'.length)));
     const handles=[...new Set([...nameLinks,...profileLinks].map(link=>handleFromHref(link.getAttribute('href'))).concat(avatarHandles).filter(Boolean))];
-    const statusId=$$('a[href*="/status/"]',article).map(link=>statusIdFromHref(link.getAttribute('href'))).find(Boolean)||'';
+    const statusIds=[...new Set($$('a[href*="/status/"]',article).filter(link=>!link.closest('[data-testid="tweetText"]')).map(link=>statusIdFromHref(link.getAttribute('href'))).filter(Boolean))],statusId=statusIds[0]||'';
     let preview=textOf($('[data-testid="tweetText"]',article));
     if(!preview&&sentence){
       const after=$$('[dir="auto"],[dir="ltr"]',article).filter(node=>!node.contains(sentence)&&!sentence.contains(node)&&!node.closest('a,button,time')&&!node.querySelector('a[href^="/"],time')&&!!(sentence.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING));
@@ -1372,7 +1367,7 @@
     const media=notificationMediaKey(article);
     const privateAccount=$$('[data-testid="icon-lock"],svg[aria-label]',article).some(node=>!node.closest('[data-testid="tweetText"]')&&(node.getAttribute('data-testid')==='icon-lock'||/protected|private|비공개|잠긴 계정/i.test(node.getAttribute('aria-label')||'')));
     const groupKey=`${type}|${statusId||preview||(type==='other'?phrase:'')}`;
-    return {type,names:names.length?names:[handles[0]?`@${handles[0]}`:'알 수 없는 사용자'],total:Math.max(1,names.length+extra),handles,statusId,preview,phrase,time,media,privateAccount,groupKey,identity:`${groupKey}|${time}|${[...handles].sort().join(',')||phrase}`};
+    return {type,names:names.length?names:[handles[0]?`@${handles[0]}`:'알 수 없는 사용자'],total:Math.max(1,names.length+extra),handles,statusId,statusIds,preview,phrase,time,media,privateAccount,groupKey,identity:`${groupKey}|${time}|${[...handles].sort().join(',')||phrase}`};
   }
   // NOTIFICATION_PARSE_END
   function parseTweetNotification(article){
@@ -1452,7 +1447,7 @@
   async function settleNotifications(){
     const token=navToken,isCurrent=()=>token===navToken&&activeTimeline==='notifications';
     const emptyShown=()=>detectTimeline()==='notifications'&&!!$('[data-testid="emptyState"]',conversationScope());
-    notificationState='loading';renderActive();
+    notificationState='loading';notificationBundle=null;renderActive();
     await waitFor(()=>{if(!isCurrent())return true;captureNotifications();return notificationStore.size||emptyShown();},8000,200);
     if(!isCurrent())return;
     notificationState=notificationStore.size?'ready':emptyShown()?'empty':notificationArticles().length?'parse-error':'timeout';
@@ -1476,10 +1471,89 @@
     row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openNotification(row.dataset.notificationId);}});
     return row;
   }
+  // ----- 묶음 알림: 게시물 여러 개를 확장 안의 작은 목록으로 보여준다 -----
+  let notificationBundle=null;
+  const BUNDLE_MAX=50;
+  function closeNotificationBundle(){
+    if(!notificationBundle)return;
+    notificationBundle=null;listPane.scrollTop=0;renderActive();
+  }
+  function bundleRow(post){
+    const row=document.createElement('div');row.className='mx-row mx-bundle-row';row.tabIndex=0;row.setAttribute('role','button');
+    row.innerHTML='<div class="mx-select-col"></div><div class="mx-sender-col"><span class="mx-sender-name"></span></div><div class="mx-message-col"></div><div class="mx-date-col"></div>';
+    $('.mx-sender-name',row).textContent=post.author||'알 수 없는 사용자';
+    fillMessageCell($('.mx-message-col',row),post);
+    $('.mx-date-col',row).textContent=post.time?formatListDate(post.time):'';
+    const open=()=>{if(refuseWhileLocked())return;detailHistory.length=0;showDetail(post);};
+    row.addEventListener('click',open);
+    row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
+    return row;
+  }
+  function renderBundle(list){
+    const {posts,title}=notificationBundle;
+    $('.mx-list-count',root).textContent=posts.length?`${posts.length}개 중 1–${posts.length}`:'0개';
+    const signature=JSON.stringify(['bundle',title,posts.map(post=>post.id)]);
+    if(list.__mxSignature===signature)return;
+    list.__mxSignature=signature;feedEndObserver?.disconnect();
+    const head=element('div','mx-bundle-head');
+    head.append(modalButton('← 알림 목록','mx-bundle-back',closeNotificationBundle),element('span','',title));
+    const rows=posts.map(bundleRow);
+    if(!rows.length)rows.push(element('div','mx-empty','묶인 게시물을 읽지 못했습니다. Ctrl+Shift+X를 눌러 X 알림 화면에서 확인해 주세요.'));
+    list.replaceChildren(head,...rows);
+  }
+  function knownBundlePosts(item){
+    return (item.statusIds||[]).map(id=>apiPostById.get(id)).filter(Boolean).map(record=>{const post=apiRecordToPost(record);fillFromCachedPost(post);return post;});
+  }
+  // X가 묶음을 눌러 연 화면에서 게시물을 읽는다. stale은 누르기 전부터 있던 노드다.
+  async function readBundlePosts(token,stale){
+    const found=new Map();
+    const shown=()=>$$('article[data-testid="tweet"]',conversationScope()).filter(article=>!stale.has(article)&&!article.closest('#'+ROOT_ID)&&!article.parentElement?.closest('article'));
+    const read=()=>{
+      for(const article of shown()){
+        try{
+          const post=readPost(article),id=statusIdOf(post);
+          if(!id||found.has(id))continue;
+          post.text=normalizePostText(postTextOf($('[data-testid="tweetText"]',article)))||post.text;
+          found.set(id,post);
+        }catch(error){console.warn('[X Mail] 묶음 알림의 게시물 해석 실패',error);}
+      }
+      return found.size;
+    };
+    await waitFor(()=>token!==navToken||read(),6000,150);
+    try{
+      for(let idle=0,round=0;found.size&&found.size<BUNDLE_MAX&&idle<2&&round<6&&token===navToken;round++){
+        const count=found.size;
+        advanceXTimeline(shown());
+        await waitFor(()=>read()>count,700,120);
+        idle=found.size>count?0:idle+1;
+      }
+    }finally{if(!root.classList.contains('mx-hidden'))setPageLocked(true);}
+    return [...found.values()];
+  }
+  async function openBundle(item,{moved,stale,token}){
+    let posts=[];
+    if(moved){
+      posts=await readBundlePosts(token,stale);
+      if(token!==navToken)return;
+      history.back();
+      if(!(await waitFor(()=>location.pathname===NOTIFICATION_PATH,5000,100)))routeTo('replaceState',NOTIFICATION_PATH);
+    }
+    conversationMode=false;conversationOriginalPath='';conversationRouteDepth=0;
+    if(token!==navToken)return;
+    if(!posts.length){
+      posts=knownBundlePosts(item);
+      if(!posts.length)console.warn('[X Mail] 묶음 알림을 읽지 못함',{type:item.type,moved,links:item.statusIds?.length||0});
+    }
+    const names=item.names[0]+(item.total>1?` 외 ${item.total-1}명`:'');
+    notificationBundle={token,posts,title:`${names} · ${NOTIFICATION_ACTIONS[item.type]||item.phrase}`};
+    listPane.scrollTop=0;renderActive();
+  }
   function renderNotifications(){
     currentPosts=[];listTitle.textContent='업데이트';
     let list=$('.mx-notification-list',listPane);
     if(!list){feedEndObserver?.disconnect();list=document.createElement('div');list.className='mx-notification-list';listPane.replaceChildren(list);}
+    if(notificationBundle&&notificationBundle.token!==navToken)notificationBundle=null;
+    if(notificationBundle){renderBundle(list);return;}
     const items=[...notificationStore.values()];
     $('.mx-list-count',root).textContent=items.length?`${items.length}개 중 1–${items.length}`:'0개';
     const state=items.length?'ready':navBusy?'loading':notificationState;
@@ -1522,7 +1596,7 @@
   function fitNotificationNames(){$$('.mx-notification-row',listPane).forEach(fitSenderNames);}
   async function loadMoreNotifications(){
     const token=navToken,isCurrent=()=>!xTask&&token===navToken&&activeTimeline==='notifications'&&!conversationMode&&!activePost&&!root.classList.contains('mx-hidden');
-    if(notificationLoading||notificationOpening||navBusy||Date.now()<notificationRetryAfter||!notificationStore.size||!isCurrent()||detectTimeline()!=='notifications')return;
+    if(notificationLoading||notificationOpening||notificationBundle||navBusy||Date.now()<notificationRetryAfter||!notificationStore.size||!isCurrent()||detectTimeline()!=='notifications')return;
     const before=notificationStore.size;
     let loaded=false;
     notificationLoading=true;notificationMoreMessage='';renderActive();
@@ -1555,14 +1629,19 @@
     }
     detailHistory.length=0;
     if(item.post){showDetail(item.post);return;}
-    const known=apiPostById.get(item.statusId);
+    const many=item.statusIds?.length>1,byClick=many||!item.statusId;
+    const known=many?null:apiPostById.get(item.statusId);
     if(known){const post=apiRecordToPost(known);fillFromCachedPost(post);showDetail(post);return;}
     notificationOpening=true;
     const token=navToken;
     try{
-      const article=item.statusId?null:await findNotificationArticle(item);
+      const article=byClick?await findNotificationArticle(item):null;
       if(token!==navToken)return;
-      if(!item.statusId&&!article){notify('X 화면에서 해당 알림을 찾지 못했습니다. 새로고침해 주세요.');return;}
+      if(byClick&&!article){
+        if(many){await openBundle(item,{moved:false,stale:new Set(),token});return;}
+        notify('X 화면에서 해당 알림을 찾지 못했습니다. 새로고침해 주세요.');return;
+      }
+      const stale=new Set($$('article'));
       // 뒤로 가기로 알림 목록에 돌아오도록 상세와 같은 대화 모드로 이동한다.
       conversationMode=true;conversationOriginalPath=location.pathname+location.search;conversationRouteDepth=0;
       if(article)article.click();
@@ -1571,6 +1650,7 @@
       if(token!==navToken)return;
       if(moved)conversationRouteDepth=1;
       const statusId=location.pathname.match(/\/status\/(\d{1,30})/)?.[1]||'';
+      if(byClick&&!statusId){await openBundle(item,{moved,stale,token});return;}
       const found=statusId?await waitFor(()=>apiPostById.get(statusId)||liveStatusArticle(statusId),6000,100):null;
       if(token!==navToken)return;
       if(!found){
@@ -1844,7 +1924,7 @@
     try{
       return await work({account,before,away,sameAccount:()=>currentAccount()===account&&twidUnchanged()});
     }catch(error){
-      console.warn('[X Mail] 라벨 작업 실패',error);return '작업 중 오류가 발생했습니다. X에서 결과를 확인해 주세요.';
+      console.warn('[X Mail] X 화면 작업 실패',error);return '작업 중 오류가 발생했습니다. X에서 결과를 확인해 주세요.';
     }finally{
       try{
         await closeXWindows(before);
@@ -2534,8 +2614,26 @@
   const composeDialog=()=>xDialogs().find(dialog=>$('[data-testid="tweetTextarea_0"]',dialog));
   const squash=value=>String(value||'').replace(/[\s\u200B\uFEFF]+/g,'');
   // 본문 비교용: 줄바꿈 표현과 특수 공백만 맞추고 글자·줄 구분은 그대로 둔다.
-  const normalizeLines=value=>String(value||'').normalize('NFC').replace(/\r\n?/g,'\n').replace(/\u00A0/g,' ').replace(/[\u200B\uFEFF]/g,'').replace(/[ \t]*\n+[ \t]*/g,'\n').trim();
-  const editorText=editor=>normalizeLines(editor.innerText||editor.textContent);
+  const normalizeLines=value=>String(value||'').normalize('NFC').replace(/\r\n?/g,'\n').replace(/\u00A0/g,' ').replace(/[\u200B\uFEFF\uFE0F]/g,'').replace(/[ \t]*\n+[ \t]*/g,'\n').trim();
+  // Draft.js는 줄마다 data-block을 만든다. innerText는 숨김 상태에서 줄바꿈과 이모지(img alt)를 잃는다.
+  const editorText=editor=>{
+    const blocks=$$('[data-block="true"]',editor);
+    return normalizeLines(blocks.length?blocks.map(block=>rawTextOf(block)).join('\n'):editor.innerText||editor.textContent);
+  };
+  // 붙여넣기는 X 입력기의 내부 상태까지 바꾼다. 처리하지 않는 입력란에만 직접 넣는다.
+  async function typeIntoX(editor,text){
+    editor.focus();
+    const data=new DataTransfer();data.setData('text/plain',text);
+    const handled=!editor.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+    if(handled&&await waitFor(()=>squash(editor.textContent),1000,100))return;
+    editor.focus();document.execCommand('insertText',false,text);
+  }
+  // 어디서 어긋났는지만 남긴다. 본문 내용은 기록하지 않는다.
+  function textDifference(expected,actual){
+    let at=0;while(at<expected.length&&expected[at]===actual[at])at++;
+    const codes=value=>[...value.slice(at,at+4)].map(symbol=>symbol.codePointAt(0).toString(16)).join(' ');
+    return {expectedLength:expected.length,actualLength:actual.length,at,expectedCodes:codes(expected),actualCodes:codes(actual)};
+  }
   const attachedCount=dialog=>Math.max($$('[data-testid="attachments"] img,[data-testid="attachments"] video',dialog).length,$$('[data-testid="attachments"] [aria-label="Remove media"],[data-testid="attachments"] [aria-label="미디어 삭제"]',dialog).length);
   const readySubmit=dialog=>{const button=$('[data-testid="tweetButton"]',dialog);return button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'?button:null;};
   const UNCONFIRMED='게시 완료를 확인하지 못했습니다. 중복 게시를 막기 위해 X에서 먼저 확인해 주세요.';
@@ -2547,35 +2645,67 @@
     if(followScanning)return '구독 관리 목록을 확인하는 중입니다. 끝난 뒤 다시 보내 주세요.';
     if(blocker())return blocker();
     if(composeDialog())return 'X 작성창이 이미 열려 있습니다. X 화면에서 닫은 뒤 다시 보내 주세요.';
+    // 이전 실패로 작성 주소만 남아 있으면 버튼이 먹지 않아 먼저 홈으로 돌린다.
+    if(onComposeRoute())routeTo('replaceState','/home');
+    const original=location.pathname+location.search;
+    // X가 스스로 돌아가지 않아 작성 주소가 남으면 원래 화면으로 되돌린다.
+    const restoreRoute=async()=>{if(!(await waitFor(()=>!onComposeRoute(),2000,100))&&!composeDialog())routeTo('replaceState',original);};
     const open=$('[data-testid="SideNav_NewTweet_Button"]')||$('a[href="/compose/post"]');
     if(!open)return 'X 게시물 작성 화면을 찾지 못했습니다.';
     const before=new Set(xDialogs());
-    root.classList.add('mx-hidden');setPageLocked(false);open.click();
-    const dialog=await waitFor(()=>{const found=composeDialog();return found&&!before.has(found)?found:null;},5000);
-    if(!dialog)return 'X 게시물 작성창이 열리지 않았습니다.';
+    // Gmail 화면이 덮은 채 body 잠금만 풀어 X 작성창이 아래에서 열리게 한다.
+    if(!root.classList.contains('mx-hidden')){xScreenOpen=true;setPageLocked(true);}
+    open.click();
+    const openedDialog=()=>{const found=composeDialog();return found&&!before.has(found)?found:null;};
+    let dialog=await waitFor(openedDialog,5000);
+    if(!dialog){
+      // 버튼 클릭이 먹지 않으면 작성 주소로 직접 이동해 X 라우터가 창을 열게 한다. 이미 그 주소면 조금 더 기다린다.
+      console.warn('[X Mail] 작성창이 늦거나 열리지 않아 작성 주소로 다시 시도',{path:location.pathname,dialogs:xDialogs().length});
+      if(location.pathname!=='/compose/post')routeTo('pushState','/compose/post');
+      dialog=await waitFor(openedDialog,8000);
+    }
+    if(!dialog){
+      console.warn('[X Mail] 게시 중단: 작성창 열기 실패',{path:location.pathname,dialogs:xDialogs().length,editors:$$('[data-testid="tweetTextarea_0"]').length});
+      await closeXWindows(before);await restoreRoute();return 'X 게시물 작성창이 열리지 않았습니다.';
+    }
     const editor=$('[data-testid="tweetTextarea_0"]',dialog),expected=normalizeLines(text);
-    if(squash(editor.textContent)||attachedCount(dialog))return 'X 작성창에 작성 중인 내용이 있어 중단했습니다.';
+    // 실패하면 우리가 연 작성창을 버리고 닫는다. 내용은 확장 초안에 남아 있다.
+    const abandon=async message=>{
+      console.warn('[X Mail] 게시 중단',{step:message,path:location.pathname,files:files.length,attached:dialog.isConnected?attachedCount(dialog):0,...textDifference(expected,editor.isConnected?editorText(editor):'')});
+      if(!(await closeXWindows(before)))return `${message} X 작성창을 닫지 못했습니다. Ctrl+Shift+X를 눌러 직접 닫아 주세요.`;
+      await restoreRoute();
+      return message;
+    };
+    // X가 이전에 쓰던 내용을 늦게 되살릴 수 있어 잠시 기다린 뒤 비어 있는지 본다.
+    await sleep(500);
+    if(!editor.isConnected)return abandon('X 작성창이 닫혀 게시를 중단했습니다.');
+    if(squash(editor.textContent)||attachedCount(dialog)){
+      console.warn('[X Mail] 게시 중단: X 작성창에 이미 내용이 있음',{length:editor.textContent.length,attached:attachedCount(dialog)});
+      return 'X 작성창에 작성 중인 내용이 있어 중단했습니다. Ctrl+Shift+X를 눌러 X 작성창을 정리해 주세요.';
+    }
     if(text){
-      editor.focus();document.execCommand('insertText',false,text);
-      if(!(await waitFor(()=>editorText(editor)===expected,3000,100)))return '본문을 X 작성창에 입력하지 못해 게시를 중단했습니다.';
+      await typeIntoX(editor,text);
+      if(!(await waitFor(()=>editorText(editor)===expected,3000,100)))return abandon('본문을 X 작성창에 입력하지 못해 게시를 중단했습니다.');
     }
     if(files.length){
       const input=$('input[data-testid="fileInput"]',dialog);
-      if(!input)return 'X 작성창에서 첨부 입력을 찾지 못해 게시를 중단했습니다.';
+      if(!input)return abandon('X 작성창에서 첨부 입력을 찾지 못해 게시를 중단했습니다.');
       const transfer=new DataTransfer();files.forEach(file=>transfer.items.add(file));
       input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
-      if(!(await waitFor(()=>attachedCount(dialog)>=files.length,15000,200)))return '이미지 첨부를 확인하지 못해 게시를 중단했습니다.';
+      if(!(await waitFor(()=>attachedCount(dialog)>=files.length,15000,200)))return abandon('이미지 첨부를 확인하지 못해 게시를 중단했습니다.');
       await sleep(1000);
     }
     const submit=await waitFor(()=>readySubmit(dialog),files.length?90000:5000,200);
-    if(!submit)return 'X 게시 버튼이 활성화되지 않아 게시를 중단했습니다(글자 수·업로드 상태 확인).';
+    if(!submit)return abandon('X 게시 버튼이 활성화되지 않아 게시를 중단했습니다(글자 수·업로드 상태 확인).');
     // 여기부터 click까지는 await를 두지 않는다. 확인한 상태 그대로 눌러야 한다.
-    if(!dialog.isConnected||!editor.isConnected||!submit.isConnected||!dialog.contains(editor)||!dialog.contains(submit))return 'X 작성창이 닫혀 게시를 중단했습니다.';
-    if(attachedCount(dialog)<files.length)return '첨부 이미지가 빠져 게시를 중단했습니다.';
-    if(editorText(editor)!==expected)return 'X 작성창의 본문이 달라져 게시를 중단했습니다.';
-    if(blocker())return blocker();
+    if(!dialog.isConnected||!editor.isConnected||!submit.isConnected||!dialog.contains(editor)||!dialog.contains(submit))return abandon('X 작성창이 닫혀 게시를 중단했습니다.');
+    if(attachedCount(dialog)<files.length)return abandon('첨부 이미지가 빠져 게시를 중단했습니다.');
+    if(editorText(editor)!==expected)return abandon('X 작성창의 본문이 달라져 게시를 중단했습니다.');
+    if(blocker())return abandon(blocker());
     submit.click();
-    return (await waitFor(()=>!editor.isConnected&&!composeDialog(),20000,200))?'':UNCONFIRMED;
+    if(await waitFor(()=>!editor.isConnected&&!composeDialog(),20000,200)){await restoreRoute();return '';}
+    // 결과를 모르는 상태에서는 다시 누르지 않는다.
+    return abandon(UNCONFIRMED);
   }
   async function publish(win){
     if(publishing){composerError(win,'다른 게시물을 보내는 중입니다.');return;}
@@ -2583,7 +2713,7 @@
     publishing=true;win.sending=true;composerError(win,'');
     const controls=$$('input,textarea,.mx-compose-main button,[data-act="close"]',win.el);
     controls.forEach(control=>{control.disabled=true;});
-    let failure='',cancelled=false;
+    let failure='';
     try{
       await win.pending;
       clearTimeout(win.timer);
@@ -2592,9 +2722,6 @@
       if(win.deleted)failure=DELETED_MESSAGE;
       else if(!account)failure='현재 X 계정을 확인하지 못해 게시를 중단했습니다.';
       else if(win.account&&win.account!==account)failure=`@${win.account} 계정에서 작성한 초안이라 @${account} 계정으로는 게시하지 않습니다.`;
-      else if(win.legacy&&!window.confirm(`이 초안에는 작성한 계정 정보가 없습니다. 현재 계정 @${account}(으)로 게시할까요?`))cancelled=true;
-      else if((win.sourceXId||win.lossNote)&&!window.confirm(`${win.lossNote?win.lossNote+'\n':''}${win.sourceXId?'X 임시저장의 게시 설정(답글 허용 범위 등)은 가져오지 않으며, 첨부는 빠졌을 수 있습니다.\n':''}지금 작성창의 내용 그대로 게시할까요?`))cancelled=true;
-      else if(win.unconfirmed&&!window.confirm('이전에 보낸 결과를 확인하지 못한 초안입니다. X에 게시되지 않은 것을 확인했나요? 다시 보내면 중복 게시될 수 있습니다.'))cancelled=true;
       else{
         if(!win.account){win.account=account;win.legacy=false;win.dirty=true;win.version++;}
         await saveComposer(win).catch(()=>{});
@@ -2605,14 +2732,13 @@
       console.warn('[X Mail] 게시 실패',error);failure='게시 중 오류가 발생했습니다.';
     }finally{
       publishing=false;win.sending=false;controls.forEach(control=>{control.disabled=false;});
-      revealRoot();
+      xScreenOpen=false;revealRoot();
     }
-    if(cancelled){syncComposer(win);return;}
     if(failure){
       syncComposer(win);
-      if(failure===UNCONFIRMED){win.unconfirmed=true;touchComposer(win);}
+      if(failure.startsWith(UNCONFIRMED)){win.unconfirmed=true;touchComposer(win);}
       if(win.deleted)lockComposer(win);else composerError(win,failure);
-      notify(`${failure} (Ctrl+Shift+X로 X 화면 확인)`);return;
+      notify(failure,15000);return;
     }
     win.closed=true;
     let removed=true;
@@ -2711,24 +2837,158 @@
   const draftNote=message=>{const note=document.createElement('div');note.className='mx-empty';note.textContent=message;return note;};
   function localDraftRow(draft){
     const row=document.createElement('div');row.className='mx-row mx-draft-row';row.tabIndex=0;row.setAttribute('role','button');
-    row.innerHTML=`<div class="mx-select-col"><button type="button" class="mx-row-action" data-delete aria-label="초안 삭제" title="초안 삭제">${icons.trash}</button></div><div class="mx-sender-col"><span class="mx-draft-label">임시보관</span></div><div class="mx-message-col"><strong class="mx-subject"></strong><span class="mx-snippet"></span></div><div class="mx-date-col"></div>`;
+    row.innerHTML=`<div class="mx-select-col"></div><div class="mx-sender-col"><span class="mx-draft-label">임시보관</span>${draftDeleteButton}</div><div class="mx-message-col"><strong class="mx-subject"></strong><span class="mx-snippet"></span></div><div class="mx-date-col"></div>`;
     $('.mx-subject',row).textContent=draft.subject||'(제목 없음)';
     $('.mx-snippet',row).textContent=`${draft.body||''}${draft.images?.length?' (사진)':''}`.trim();
     $('.mx-date-col',row).textContent=formatListDate(draft.savedAt);
-    $('[data-delete]',row).addEventListener('click',async event=>{
-      event.stopPropagation();
+    bindDraftDelete(row,'이 초안을 삭제할까요? 되돌릴 수 없습니다.',async()=>{
       const open=composers.find(win=>win.id===draft.id);
-      if(open){await discardComposer(open);return;}
-      await removeDraft(draft.id).catch(()=>notify('초안을 삭제하지 못했습니다.'));
+      if(open){
+        if(open.sending){notify('보내는 중인 초안은 삭제할 수 없습니다.');return;}
+        await discardComposer(open);
+      }else await removeDraft(draft.id).catch(()=>notify('초안을 삭제하지 못했습니다.'));
       renderDrafts();
     });
     bindDraftRow(row,()=>openComposer(draft));
     return row;
   }
-  // X 원본은 읽기만 하므로 삭제 버튼이 없다. id를 넘기지 않아 고치기 전에는 확장 초안이 생기지 않는다.
+  const draftDeleteButton=`<button type="button" class="mx-row-action" data-delete aria-label="초안 삭제" title="초안 삭제">${icons.close}</button>`;
+  // x 클릭은 행 열기로 번지지 않는다. 삭제는 확인 창(기본 취소)을 거친다.
+  function bindDraftDelete(row,message,run){
+    $('[data-delete]',row).addEventListener('click',event=>{
+      event.stopPropagation();
+      if(refuseWhileLocked())return;
+      const actions=element('div','mx-modal-actions'),cancel=modalButton('취소','mx-modal-primary',closeModal);
+      actions.append(cancel,modalButton('삭제','mx-modal-text mx-modal-danger',()=>{closeModal();run();}));
+      showModal('임시보관 삭제',element('p','',message),actions);
+      cancel.focus();
+    });
+  }
+  // ----- X 임시저장 삭제: 대상이 하나로 정해질 때만 X 화면에서 지운다 -----
+  let draftDeleteSerial=0,draftDeleteOk=false;
+  function receiveDraftDelete(event){
+    if(event.source!==window||event.origin!==location.origin||event.data?.source!=='gmail-x-draft-delete-v1')return;
+    draftDeleteSerial++;draftDeleteOk=event.data.ok===true;
+  }
+  async function deleteXDraftOnX(item,{before,sameAccount}){
+    const want=squash(item.text);
+    routeTo('pushState',X_DRAFTS_PATH);
+    const dialog=await waitFor(()=>location.pathname===X_DRAFTS_PATH&&newXDialog(before,()=>true),6000);
+    if(!dialog)return 'X 임시저장 창을 찾지 못해 삭제하지 않았습니다.';
+    // 선택 칸은 글 요소의 왼쪽 형제일 수 있다. 글 하나만 담은 가장 큰 조상을 한 줄로 보되,
+    // 탭·화면 버튼·'모두 선택'·다른 선택 칸이 섞이면 그 아래에서 멈춘다.
+    const UNSENT='[data-testid="unsentTweet"]';
+    const screenButton=/^(?:edit|done|수정|편집|완료|(?:delete|삭제(?:하기)?)(?:\s*\(\d+\))?)$/i;
+    const selectAll=/select all|모두\s*선택|전체\s*선택/i;
+    const boxes='input[type="checkbox"],[role="checkbox"]';
+    const rowOf=(node,all)=>{
+      let row=node;
+      for(let up=node.parentElement;up&&up!==dialog&&dialog.contains(up);up=up.parentElement){
+        if(all.filter(other=>up.contains(other)).length!==1||$('[role="tab"],[role="tablist"]',up))break;
+        if($$('button,[role="button"]',up).some(button=>!button.closest(UNSENT)&&screenButton.test(textOf(button))))break;
+        if(selectAll.test(textOf(up,UNSENT))||$$('[aria-label]',up).some(item=>selectAll.test(item.getAttribute('aria-label'))))break;
+        const outer=$$(boxes,up).filter(box=>!box.parentElement.closest(boxes));
+        if(outer.length>1)break;
+        row=up;
+      }
+      return row;
+    };
+    const cells=()=>{
+      const marked=$$(UNSENT,dialog);
+      return marked.length?marked.map(node=>rowOf(node,marked)):$$('[data-testid="cellInnerDiv"]',dialog);
+    };
+    // 멘션·링크 조각이 아니라 본문 전체(셀 안에서 가장 바깥 [dir])가 같아야 대상이다.
+    const bodies=cell=>[cell,...$$('[dir]',cell)].filter(node=>{const up=node.parentElement?.closest('[dir]');return node.matches('[dir]')&&!(up&&cell.contains(up));});
+    const matches=()=>cells().filter(cell=>bodies(cell).some(node=>squash(textOf(node))===want));
+    const buttons=()=>$$('button,[role="button"]',dialog);
+    const only=words=>{const found=buttons().filter(button=>words.test(textOf(button)));const inner=found.filter(button=>!found.some(other=>other!==button&&button.contains(other)));return inner.length===1?inner[0]:null;};
+    // 진단에는 구조만 남긴다. 글자와 속성 값(선택 상태 제외)은 기록하지 않는다.
+    const shape=(node,depth=0)=>{
+      if(!node||depth>7)return '';
+      const names=[...node.attributes].map(item=>item.name).filter(name=>name.startsWith('aria-')).map(name=>/^aria-(?:checked|selected|pressed|disabled)$/.test(name)?`${name}=${node.getAttribute(name)}`:name);
+      for(const key of ['role','type','data-testid','tabindex'])if(node.hasAttribute(key))names.push(`${key}=${node.getAttribute(key)}`);
+      const inner=[...node.children].slice(0,8).map(child=>shape(child,depth+1)).filter(Boolean).join(',');
+      return node.tagName.toLowerCase()+(names.length?`[${names.join(' ')}]`:'')+(inner?`(${inner})`:'');
+    };
+    const stop=message=>{
+      const rows=cells(),outside=buttons().filter(button=>!rows.some(cell=>cell.contains(button)||button.contains(cell)));
+      console.warn('[X Mail] X 임시저장 삭제 중단',{step:message,cells:rows.length,matched:matches().length,buttons:outside.map(button=>textOf(button).slice(0,20)),structure:shape(matches()[0]||rows[0])});
+      return message;
+    };
+    if(!(await waitFor(()=>matches().length,6000,150)))return stop('X 임시저장 창에서 대상을 찾지 못해 삭제하지 않았습니다.');
+    await sleep(300);
+    if(matches().length!==1)return stop('대상을 하나로 정할 수 없어 삭제하지 않았습니다.');
+    const edit=await waitFor(()=>only(/^(?:edit|수정|편집)$/i),3000,100);
+    if(!edit)return stop('X 임시저장 창의 수정 버튼을 찾지 못해 삭제하지 않았습니다.');
+    edit.click();
+    // 선택 상태를 드러내는 표식만 근거로 쓴다. 위쪽 탭의 aria-selected는 제외한다.
+    const markSelector='input[type="checkbox"],input[type="radio"],[role="checkbox"],[aria-checked],[aria-selected]';
+    const isMark=node=>node.matches(markSelector)&&!node.closest('[role="tab"],[role="tablist"]');
+    const checked=node=>node.checked===true||node.getAttribute('aria-checked')==='true'||node.getAttribute('aria-selected')==='true';
+    const selected=()=>[...(isMark(dialog)?[dialog]:[]),...$$(markSelector,dialog)].filter(node=>isMark(node)&&checked(node));
+    const markOf=cell=>{
+      if(isMark(cell))return cell;
+      const inside=$$(markSelector,cell).find(isMark);if(inside)return inside;
+      const around=cell.parentElement?.closest(markSelector);
+      return around&&around!==dialog&&dialog.contains(around)&&isMark(around)&&cells().filter(other=>around.contains(other)).length===1?around:null;
+    };
+    // 수정 모드가 켜졌다는 표시(선택 표식이나 삭제 버튼)가 있어야 누른다.
+    const removeButton=()=>only(/^(?:delete|삭제(?:하기)?)(?:\s*\(1\))?$/i);
+    const editing=()=>removeButton()||only(/^(?:done|완료)$/i);
+    if(!(await waitFor(()=>matches().length===1&&(markOf(matches()[0])||editing()),3000,100)))return stop('X 임시저장의 선택 칸을 찾지 못해 삭제하지 않았습니다.');
+    await sleep(300);
+    if(matches().length!==1)return stop('대상을 하나로 정할 수 없어 삭제하지 않았습니다.');
+    if(selected().length)return stop('이미 선택된 항목이 있어 삭제하지 않았습니다.');
+    // 표식이 없으면 글 왼쪽의 요소(없으면 글 자체)를 누르고, 선택 표식이 생기는지 본다.
+    const target=matches()[0];
+    const leftOfTweet=()=>{
+      let node=$(UNSENT,target);
+      while(node&&node!==target&&!node.previousElementSibling)node=node.parentElement;
+      const left=node&&node!==target?node.previousElementSibling:null;
+      if(!left||left.closest('a')||$('a',left))return null;
+      let inner=$('input,label,[role="button"],[tabindex]',left);
+      if(!inner){inner=left;while(inner.firstElementChild instanceof HTMLElement)inner=inner.firstElementChild;}
+      return inner;
+    };
+    (markOf(target)||leftOfTweet()||bodies(target).find(node=>squash(textOf(node))===want)).click();
+    // 선택된 표식이 모두 대상 한 칸의 것이어야 한다. 다른 칸이나 '모두 선택'이 켜지면 중단한다.
+    const onlyTarget=()=>{
+      const found=matches(),now=selected();
+      return found.length===1&&now.length>0&&now.every(node=>{const touched=cells().filter(cell=>cell.contains(node)||node.contains(cell));return touched.length===1&&touched[0]===found[0];});
+    };
+    if(!(await waitFor(onlyTarget,3000,100)))return stop('대상 선택을 확인하지 못해 삭제하지 않았습니다.');
+    const remove=await waitFor(()=>{const button=removeButton();return button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&button;},3000,100);
+    if(!remove)return stop('X 임시저장 창의 삭제 버튼을 찾지 못해 삭제하지 않았습니다.');
+    if($('[data-testid="confirmationSheetConfirm"]'))return stop('다른 확인 창이 열려 있어 삭제하지 않았습니다.');
+    if(!sameAccount()||!dialog.isConnected||!remove.isConnected||!onlyTarget())return stop('화면 상태가 달라져 삭제하지 않았습니다.');
+    remove.click();
+    const confirm=await waitFor(()=>$('[data-testid="confirmationSheetConfirm"]'),4000,100);
+    if(!confirm)return stop('삭제 확인 창을 찾지 못해 중단했습니다.');
+    if(!sameAccount()||!onlyTarget())return stop('화면 상태가 달라져 삭제하지 않았습니다.');
+    const since=draftDeleteSerial;
+    confirm.click();
+    if(!(await waitFor(()=>draftDeleteSerial>since,10000,200))||!draftDeleteOk)return stop('삭제됐는지 확인하지 못했습니다. X에서 확인해 주세요.');
+    return '';
+  }
+  async function deleteXDraft(item){
+    const want=squash(item.text);
+    if(!want){notify('글이 없는 임시저장은 대상을 특정할 수 없습니다. X에서 삭제해 주세요.');return;}
+    if((xDrafts.items||[]).filter(other=>squash(other.text)===want).length!==1){notify('내용이 같은 임시저장이 여러 개라 대상을 정할 수 없습니다. X에서 삭제해 주세요.');return;}
+    const account=xDrafts.account;
+    const failure=await runExclusive('X 임시저장 삭제',async()=>{
+      xDraftAbort=true;await xDraftQueue;
+      if(currentAccount()!==account)return 'X 계정이 바뀌어 삭제하지 않았습니다.';
+      return onXScreen(context=>deleteXDraftOnX(item,context));
+    },{allowDrafts:true});
+    if(!failure){xDrafts={...xDrafts,items:(xDrafts.items||[]).filter(other=>other.id!==item.id)};updateDraftCount();}
+    if(activeTimeline==='drafts')renderDrafts();
+    finishLabelTask(failure,'X 임시저장 트윗을 삭제했습니다.');
+  }
   function xDraftRow(item){
     const row=document.createElement('div');row.className='mx-row mx-draft-row';row.tabIndex=0;row.setAttribute('role','button');
-    row.innerHTML='<div class="mx-select-col"></div><div class="mx-sender-col"><span class="mx-draft-label">임시보관</span><span class="mx-draft-source" title="X에 임시저장한 트윗">X</span></div><div class="mx-message-col"></div><div class="mx-date-col"></div>';
+    row.innerHTML=`<div class="mx-select-col"></div><div class="mx-sender-col"><span class="mx-draft-label" title="X에 임시저장한 트윗">임시보관</span>${draftDeleteButton}</div><div class="mx-message-col"></div><div class="mx-date-col"></div>`;
+    const letters=Array.from(cleanName(item.text)),preview=letters.slice(0,40).join('')+(letters.length>40?'…':'');
+    bindDraftDelete(row,`X에 임시저장한 트윗${preview?` "${preview}"`:''}을 삭제할까요? X에서 실제로 삭제되며 되돌릴 수 없습니다.`,()=>deleteXDraft(item));
     fillMessageCell($('.mx-message-col',row),{text:item.text,media:item.mediaCount||item.mediaUrls.length?[true]:[]});
     const account=xDrafts.account;
     // 이미 고쳐서 저장한 사본이 있으면 그것을 열어 같은 원본의 초안이 늘지 않게 한다.
@@ -3077,6 +3337,7 @@
   window.addEventListener('message',receiveReplyNetworkData);
   window.addEventListener('message',reformatListRows);
   window.addEventListener('message',receiveXDrafts);
+  window.addEventListener('message',receiveDraftDelete);
   window.addEventListener('message',receiveFollowData);
   window.addEventListener('message',receiveListData);
   if(document.body)init();else addEventListener('DOMContentLoaded',init,{once:true});
